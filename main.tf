@@ -27,6 +27,10 @@ locals {
   # Internet Gateway, so the module-created VPC needs no NAT gateway.
   public_networking      = var.network_mode == "public"
   created_vpc_subnet_ids = var.reuse_vpc_id == null ? (local.public_networking ? module.vpc[0].public_subnets : module.vpc[0].private_subnets) : null
+
+  create_registry_credentials_secret = nonsensitive(var.registry_credentials != null)
+  registry_credentials_secret_arn    = local.create_registry_credentials_secret ? aws_secretsmanager_secret.registry_credentials[0].arn : var.existing_registry_credentials_secret_arn
+  registry_host                      = var.agent_image != null ? split("/", var.agent_image)[0] : null
 }
 
 data "aws_ec2_instance_type" "agent" {
@@ -140,18 +144,21 @@ resource "aws_launch_template" "agent_pool" {
   }
 
   user_data = base64encode(templatefile("${path.module}/user_data.tftpl", {
-    gateway_endpoint           = var.gateway_endpoint
-    backend_endpoint           = var.backend_endpoint
-    credentials_secret_id      = local.credentials_secret_id
-    region                     = data.aws_region.current.name
-    ecr_repository             = var.ecr_repository_url
-    private_ecr_repository     = var.ecr_repository_arn != null ? var.ecr_repository_url : ""
-    image_tag_ssm_param        = local.image_tag_ssm_param_name
-    flows_docker_runtime_image = var.flows_docker_runtime_image
-    custom_ca_certificates     = var.custom_ca_certificates
-    http_proxy                 = var.http_proxy
-    custom_userdata_inject        = var.custom_userdata_inject
-    cloudwatch_log_retention_days = var.cloudwatch_log_retention_days
+    gateway_endpoint               = var.gateway_endpoint
+    backend_endpoint               = var.backend_endpoint
+    credentials_secret_id          = local.credentials_secret_id
+    region                         = data.aws_region.current.name
+    ecr_repository                 = var.ecr_repository_url
+    private_ecr_repository         = var.ecr_repository_arn != null ? var.ecr_repository_url : ""
+    image_tag_ssm_param            = local.image_tag_ssm_param_name
+    agent_image                    = var.agent_image != null ? var.agent_image : ""
+    registry_host                  = local.registry_host != null ? local.registry_host : ""
+    registry_credentials_secret_id = local.registry_credentials_secret_arn != null ? local.registry_credentials_secret_arn : ""
+    flows_docker_runtime_image     = var.flows_docker_runtime_image
+    custom_ca_certificates         = var.custom_ca_certificates
+    http_proxy                     = var.http_proxy
+    custom_userdata_inject         = var.custom_userdata_inject
+    cloudwatch_log_retention_days  = var.cloudwatch_log_retention_days
   }))
 
   dynamic "tag_specifications" {
@@ -168,6 +175,16 @@ resource "aws_launch_template" "agent_pool" {
     precondition {
       condition     = var.create_credentials_secret ? (var.agent_pool_id != null && var.agent_pool_token != null) : var.existing_credentials_secret_arn != null
       error_message = "Set agent_pool_id and agent_pool_token, or set create_credentials_secret = false and provide existing_credentials_secret_arn."
+    }
+
+    precondition {
+      condition     = local.registry_credentials_secret_arn == null || var.agent_image != null
+      error_message = "Registry credentials only apply to agent_image. Set agent_image, or remove registry_credentials and existing_registry_credentials_secret_arn."
+    }
+
+    precondition {
+      condition     = !(local.create_registry_credentials_secret && var.existing_registry_credentials_secret_arn != null)
+      error_message = "Set either registry_credentials or existing_registry_credentials_secret_arn, not both."
     }
   }
 }

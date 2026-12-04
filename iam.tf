@@ -32,7 +32,7 @@ resource "aws_iam_role_policy" "agent_instance" {
           Action = [
             "secretsmanager:GetSecretValue"
           ]
-          Resource = local.credentials_secret_arn
+          Resource = compact([local.credentials_secret_arn, local.registry_credentials_secret_arn])
         },
         {
           Effect = "Allow"
