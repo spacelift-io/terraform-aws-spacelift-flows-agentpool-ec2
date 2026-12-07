@@ -175,6 +175,11 @@ module "flows_agent_pool" {
 }
 ```
 
+To keep the password out of Terraform, store it yourself and pass
+`existing_registry_credentials_secret_arn` instead. If that secret is
+encrypted with a customer-managed KMS key, also set
+`registry_credentials_secret_kms_key_arn` so the instances can decrypt it.
+
 The instances only pull the image when they boot, so replace them after
 changing `agent_image_tag`, for example with an instance refresh.
 
@@ -236,6 +241,7 @@ module "flows_agent_pool" {
 | agent_image                              | Repository of the agent image in a registry other than ECR, pulled as `<agent_image>:<agent_image_tag>`. When set, `ecr_repository_url` is ignored                                                 | `string`                                                                     | `null`                                            |    no    |
 | registry_credentials                     | Username and password for the registry of `agent_image`, stored in a new Secrets Manager secret                                                                                                    | `object({ username = string, password = string })`                           | `null`                                            |    no    |
 | existing_registry_credentials_secret_arn | ARN of an existing Secrets Manager secret with `username` and `password` keys for the registry of `agent_image`                                                                                    | `string`                                                                     | `null`                                            |    no    |
+| registry_credentials_secret_kms_key_arn  | ARN of the customer-managed KMS key encrypting the existing registry credentials secret                                                                                                            | `string`                                                                     | `null`                                            |    no    |
 | ecr_repository_url                       | ECR repository URL for Flows images                                                                                                                                                                | `string`                                                                     | `"public.ecr.aws/w5z2f6e8/spacelift-flows-agent"` |    no    |
 | ecr_repository_arn                       | ECR repository ARN for Flows images (optional, for private ECR)                                                                                                                                    | `string`                                                                     | `null`                                            |    no    |
 | reuse_vpc_id                             | Existing VPC ID to deploy into. When set, the module creates no VPC, NAT gateway, or routing; see [Using an existing VPC](#using-an-existing-vpc)                                                  | `string`                                                                     | `null`                                            |    no    |

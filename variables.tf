@@ -78,6 +78,12 @@ variable "existing_registry_credentials_secret_arn" {
   default     = null
 }
 
+variable "registry_credentials_secret_kms_key_arn" {
+  description = "ARN of the customer-managed KMS key encrypting the existing registry credentials secret. Only needed when existing_registry_credentials_secret_arn uses a CMK."
+  type        = string
+  default     = null
+}
+
 variable "create_credentials_secret" {
   description = "Whether to create a Secrets Manager secret from agent_pool_id and agent_pool_token. Set to false and provide existing_credentials_secret_arn to use an existing secret instead."
   type        = bool

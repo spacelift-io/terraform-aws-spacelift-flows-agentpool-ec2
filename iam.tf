@@ -97,13 +97,13 @@ resource "aws_iam_role_policy" "agent_instance" {
           Resource = local.image_tag_ssm_param_arn
         },
       ],
-      var.credentials_secret_kms_key_arn != null ? [
+      length(local.secret_kms_key_arns) > 0 ? [
         {
           Effect = "Allow"
           Action = [
             "kms:Decrypt"
           ]
-          Resource = var.credentials_secret_kms_key_arn
+          Resource = local.secret_kms_key_arns
         },
       ] : [],
       var.ecr_repository_arn != null ? [

@@ -31,6 +31,7 @@ locals {
   create_registry_credentials_secret = nonsensitive(var.registry_credentials != null)
   registry_credentials_secret_arn    = local.create_registry_credentials_secret ? aws_secretsmanager_secret.registry_credentials[0].arn : var.existing_registry_credentials_secret_arn
   registry_host                      = var.agent_image != null ? split("/", var.agent_image)[0] : null
+  secret_kms_key_arns                = distinct(compact([var.credentials_secret_kms_key_arn, var.registry_credentials_secret_kms_key_arn]))
 }
 
 data "aws_ec2_instance_type" "agent" {
