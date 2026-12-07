@@ -118,7 +118,7 @@ EOF
   sudo systemctl enable amazon-ssm-agent 2>>/var/log/spacelift/error.log
   sudo systemctl start amazon-ssm-agent 2>>/var/log/spacelift/error.log
 
-%{ if private_ecr_repository == "" ~}
+%{ if private_ecr_repository == "" && agent_image == "" ~}
   # Logging in to Public ECR (default)
   echo "Logging in to Public ECR" >> /var/log/spacelift/info.log
   aws ecr-public get-login-password --region us-east-1 | sudo docker login --username AWS --password-stdin public.ecr.aws 2>>/var/log/spacelift/error.log
@@ -128,6 +128,12 @@ EOF
 %{ if private_ecr_repository != "" ~}
   echo "Logging in to Private ECR" >> /var/log/spacelift/info.log
   aws ecr get-login-password --region "${region}" | sudo docker login --username AWS --password-stdin "${private_ecr_repository}" 2>>/var/log/spacelift/error.log
+%{ endif ~}
+
+%{ if registry_credentials_secret_id != "" ~}
+  echo "Logging in to ${registry_host}" >> /var/log/spacelift/info.log
+  REGISTRY_SECRET_JSON=$(aws secretsmanager get-secret-value --region="${region}" --secret-id ${registry_credentials_secret_id} --query SecretString --output text 2>>/var/log/spacelift/error.log)
+  echo "$REGISTRY_SECRET_JSON" | jq -r '.password' | sudo docker login --username "$(echo "$REGISTRY_SECRET_JSON" | jq -r '.username')" --password-stdin "${registry_host}" 2>>/var/log/spacelift/error.log
 %{ endif ~}
 
   # Setup gvisor runtime
@@ -162,7 +168,11 @@ EOF
   AGENT_IMAGE_TAG=$(aws ssm get-parameter --region="${region}" --name ${image_tag_ssm_param} --query Parameter.Value --output text 2>>/var/log/spacelift/error.log)
   echo "Using agent image tag: $AGENT_IMAGE_TAG" >> /var/log/spacelift/info.log
 
+%{ if agent_image != "" ~}
+  AGENT_IMAGE="${agent_image}:$AGENT_IMAGE_TAG"
+%{ else ~}
   AGENT_IMAGE="${ecr_repository}:agent-$AGENT_IMAGE_TAG"
+%{ endif ~}
   echo "Agent image: $AGENT_IMAGE" >> /var/log/spacelift/info.log
 
   echo "Downloading Flows agent docker image" >> /var/log/spacelift/info.log

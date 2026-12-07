@@ -1,4 +1,3 @@
-# Variables
 variable "name" {
   description = "Name prefix used for all resources. Must be unique per deployment in the same AWS account/region."
   type        = string
@@ -53,6 +52,34 @@ variable "ecr_repository_url" {
 
 variable "ecr_repository_arn" {
   description = "ECR repository ARN for Flows images (optional, for private ECR)"
+  type        = string
+  default     = null
+}
+
+variable "agent_image" {
+  description = "Repository of the agent image in a registry other than ECR, for example oci.spacelift.io/flows/agent. The image is pulled as <agent_image>:<agent_image_tag>, and ecr_repository_url is ignored."
+  type        = string
+  default     = null
+}
+
+variable "registry_credentials" {
+  description = "Username and password for the registry of agent_image. The module stores them in a Secrets Manager secret that the instances read at boot."
+  type = object({
+    username = string
+    password = string
+  })
+  default   = null
+  sensitive = true
+}
+
+variable "existing_registry_credentials_secret_arn" {
+  description = "ARN of an existing Secrets Manager secret holding the credentials for the registry of agent_image as JSON with username and password keys. Use it instead of registry_credentials to keep the password out of Terraform."
+  type        = string
+  default     = null
+}
+
+variable "registry_credentials_secret_kms_key_arn" {
+  description = "ARN of the customer-managed KMS key encrypting the existing registry credentials secret. Only needed when existing_registry_credentials_secret_arn uses a CMK."
   type        = string
   default     = null
 }

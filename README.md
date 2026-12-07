@@ -92,14 +92,14 @@ Requirements for the existing network:
 
 The agents need outbound HTTPS (443) access to:
 
-| Destination | Used for |
-|-------------|----------|
-| `backend_endpoint` and `gateway_endpoint` | Connecting the agent to Flows |
-| `public.ecr.aws` and the `ecr-public` API in `us-east-1` | Pulling the default agent image |
+| Destination                                                | Used for                                                          |
+| ---------------------------------------------------------- | ----------------------------------------------------------------- |
+| `backend_endpoint` and `gateway_endpoint`                  | Connecting the agent to Flows                                     |
+| `public.ecr.aws` and the `ecr-public` API in `us-east-1`   | Pulling the default agent image                                   |
 | ECR API and registry in your region (`ecr_repository_url`) | Pulling the agent image, only when using a private ECR repository |
-| Secrets Manager | Reading the agent pool credentials |
-| SSM (`ssm`, `ssmmessages`, `ec2messages`) | Reading the image tag parameter and SSM Session Manager access |
-| CloudWatch Logs | Shipping agent logs |
+| Secrets Manager                                            | Reading the agent pool credentials                                |
+| SSM (`ssm`, `ssmmessages`, `ec2messages`)                  | Reading the image tag parameter and SSM Session Manager access    |
+| CloudWatch Logs                                            | Shipping agent logs                                               |
 
 Any images, packages, or endpoints used by your flows or by
 `custom_userdata_inject` must be reachable too.
@@ -151,6 +151,38 @@ module "flows_agent_pool" {
 If the secret is encrypted with a customer-managed KMS key, also set
 `credentials_secret_kms_key_arn` so the instances can decrypt it.
 
+### Pulling the agent image from another registry
+
+By default the instances pull the agent image from the public ECR repository,
+or from your private one when `ecr_repository_arn` is set. To pull it from
+any other registry, set `agent_image` to the repository and pass the
+credentials. The instances log in to the registry at boot and pull
+`<agent_image>:<agent_image_tag>`.
+
+```hcl
+module "flows_agent_pool" {
+  source = "github.com/spacelift-io/terraform-aws-spacelift-flows-agentpool-ec2?ref=main"
+
+  # ...
+
+  agent_image     = "oci.spacelift.io/flows/agent"
+  agent_image_tag = "v4.6.0"
+
+  registry_credentials = {
+    username = "your-username"
+    password = "your-password"
+  }
+}
+```
+
+To keep the password out of Terraform, store it yourself and pass
+`existing_registry_credentials_secret_arn` instead. If that secret is
+encrypted with a customer-managed KMS key, also set
+`registry_credentials_secret_kms_key_arn` so the instances can decrypt it.
+
+The instances only pull the image when they boot, so replace them after
+changing `agent_image_tag`, for example with an instance refresh.
+
 ### Tags
 
 Use `additional_tags` to tag every resource the module creates, for ownership,
@@ -194,34 +226,38 @@ module "flows_agent_pool" {
 
 ## Inputs
 
-| Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
-| agent_pool_id | ID of the agent pool. Required when `create_credentials_secret` is `true` | `string` | `null` | no |
-| agent_pool_token | Token for the agent pool. Required when `create_credentials_secret` is `true` | `string` | `null` | no |
-| create_credentials_secret | Whether to create a Secrets Manager secret from `agent_pool_id` and `agent_pool_token` | `bool` | `true` | no |
-| existing_credentials_secret_arn | ARN of an existing Secrets Manager secret with `FLOWS_AGENT_POOL_ID` and `FLOWS_AGENT_POOL_TOKEN` keys. Required when `create_credentials_secret` is `false` | `string` | `null` | no |
-| credentials_secret_kms_key_arn | ARN of the customer-managed KMS key encrypting the existing credentials secret | `string` | `null` | no |
-| backend_endpoint | Backend endpoint URL for agents to connect | `string` | n/a | yes |
-| gateway_endpoint | Gateway endpoint URL for agents to connect | `string` | n/a | yes |
-| agent_instance_type | EC2 instance type for agents (amd64 or arm64; the matching AMI is selected automatically) | `string` | `"c7i.xlarge"` | no |
-| min_size | Minimum number of agent instances | `number` | `1` | no |
-| max_size | Maximum number of agent instances | `number` | `10` | no |
-| ecr_repository_url | ECR repository URL for Flows images | `string` | `"public.ecr.aws/w5z2f6e8/spacelift-flows-agent"` | no |
-| ecr_repository_arn | ECR repository ARN for Flows images (optional, for private ECR) | `string` | `null` | no |
-| reuse_vpc_id | Existing VPC ID to deploy into. When set, the module creates no VPC, NAT gateway, or routing; see [Using an existing VPC](#using-an-existing-vpc) | `string` | `null` | no |
-| reuse_vpc_subnet_ids | Existing subnet IDs in `reuse_vpc_id` with outbound access: private subnets for `network_mode = "private"`, public subnets for `"public"`. Required when `reuse_vpc_id` is set | `list(string)` | `null` | no |
-| network_mode | How agents reach the internet: `"private"` (private subnets with a NAT gateway or your own proxy) or `"public"` (public IP per instance, public subnets of the module-created VPC, no NAT gateway) | `string` | `"private"` | no |
-| additional_tags | Additional tags to apply to all resources the module creates. The Auto Scaling Group propagates them to instances at launch | `map(string)` | `{}` | no |
-| tag_specifications | Tag specifications to set on the launch template. Instance tags override the default `Name` and `Type` tags. Each `resource_type` may appear once | `list(object({ resource_type = string, tags = optional(map(string), {}) }))` | `[]` | no |
-| agent_image_tag | Docker image tag for the agent | `string` | `"latest"` | no |
-| agent_image_tag_ssm_param | SSM parameter for agent image tag. If provided, will use this instead of creating a new one | `object({ arn = string, name = string })` | `null` | no |
+| Name                                     | Description                                                                                                                                                                                        | Type                                                                         | Default                                           | Required |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------- | :------: |
+| agent_pool_id                            | ID of the agent pool. Required when `create_credentials_secret` is `true`                                                                                                                          | `string`                                                                     | `null`                                            |    no    |
+| agent_pool_token                         | Token for the agent pool. Required when `create_credentials_secret` is `true`                                                                                                                      | `string`                                                                     | `null`                                            |    no    |
+| create_credentials_secret                | Whether to create a Secrets Manager secret from `agent_pool_id` and `agent_pool_token`                                                                                                             | `bool`                                                                       | `true`                                            |    no    |
+| existing_credentials_secret_arn          | ARN of an existing Secrets Manager secret with `FLOWS_AGENT_POOL_ID` and `FLOWS_AGENT_POOL_TOKEN` keys. Required when `create_credentials_secret` is `false`                                       | `string`                                                                     | `null`                                            |    no    |
+| credentials_secret_kms_key_arn           | ARN of the customer-managed KMS key encrypting the existing credentials secret                                                                                                                     | `string`                                                                     | `null`                                            |    no    |
+| backend_endpoint                         | Backend endpoint URL for agents to connect                                                                                                                                                         | `string`                                                                     | n/a                                               |   yes    |
+| gateway_endpoint                         | Gateway endpoint URL for agents to connect                                                                                                                                                         | `string`                                                                     | n/a                                               |   yes    |
+| agent_instance_type                      | EC2 instance type for agents (amd64 or arm64; the matching AMI is selected automatically)                                                                                                          | `string`                                                                     | `"c7i.xlarge"`                                    |    no    |
+| min_size                                 | Minimum number of agent instances                                                                                                                                                                  | `number`                                                                     | `1`                                               |    no    |
+| max_size                                 | Maximum number of agent instances                                                                                                                                                                  | `number`                                                                     | `10`                                              |    no    |
+| agent_image                              | Repository of the agent image in a registry other than ECR, pulled as `<agent_image>:<agent_image_tag>`. When set, `ecr_repository_url` is ignored                                                 | `string`                                                                     | `null`                                            |    no    |
+| registry_credentials                     | Username and password for the registry of `agent_image`, stored in a new Secrets Manager secret                                                                                                    | `object({ username = string, password = string })`                           | `null`                                            |    no    |
+| existing_registry_credentials_secret_arn | ARN of an existing Secrets Manager secret with `username` and `password` keys for the registry of `agent_image`                                                                                    | `string`                                                                     | `null`                                            |    no    |
+| registry_credentials_secret_kms_key_arn  | ARN of the customer-managed KMS key encrypting the existing registry credentials secret                                                                                                            | `string`                                                                     | `null`                                            |    no    |
+| ecr_repository_url                       | ECR repository URL for Flows images                                                                                                                                                                | `string`                                                                     | `"public.ecr.aws/w5z2f6e8/spacelift-flows-agent"` |    no    |
+| ecr_repository_arn                       | ECR repository ARN for Flows images (optional, for private ECR)                                                                                                                                    | `string`                                                                     | `null`                                            |    no    |
+| reuse_vpc_id                             | Existing VPC ID to deploy into. When set, the module creates no VPC, NAT gateway, or routing; see [Using an existing VPC](#using-an-existing-vpc)                                                  | `string`                                                                     | `null`                                            |    no    |
+| reuse_vpc_subnet_ids                     | Existing subnet IDs in `reuse_vpc_id` with outbound access: private subnets for `network_mode = "private"`, public subnets for `"public"`. Required when `reuse_vpc_id` is set                     | `list(string)`                                                               | `null`                                            |    no    |
+| network_mode                             | How agents reach the internet: `"private"` (private subnets with a NAT gateway or your own proxy) or `"public"` (public IP per instance, public subnets of the module-created VPC, no NAT gateway) | `string`                                                                     | `"private"`                                       |    no    |
+| additional_tags                          | Additional tags to apply to all resources the module creates. The Auto Scaling Group propagates them to instances at launch                                                                        | `map(string)`                                                                | `{}`                                              |    no    |
+| tag_specifications                       | Tag specifications to set on the launch template. Instance tags override the default `Name` and `Type` tags. Each `resource_type` may appear once                                                  | `list(object({ resource_type = string, tags = optional(map(string), {}) }))` | `[]`                                              |    no    |
+| agent_image_tag                          | Docker image tag for the agent                                                                                                                                                                     | `string`                                                                     | `"latest"`                                        |    no    |
+| agent_image_tag_ssm_param                | SSM parameter for agent image tag. If provided, will use this instead of creating a new one                                                                                                        | `object({ arn = string, name = string })`                                    | `null`                                            |    no    |
 
 ## Outputs
 
-| Name | Description |
-|------|-------------|
+| Name                   | Description                              |
+| ---------------------- | ---------------------------------------- |
 | autoscaling_group_name | Name of the agent pool autoscaling group |
-| autoscaling_group_arn | ARN of the agent pool autoscaling group |
+| autoscaling_group_arn  | ARN of the agent pool autoscaling group  |
 
 ## What gets created
 
@@ -229,6 +265,7 @@ module "flows_agent_pool" {
 - Launch template with the Spacelift AMI matching the instance architecture (amd64 or arm64)
 - IAM role and instance profile for agent permissions
 - Secrets Manager secret for agent credentials (optional, if not providing an existing secret)
+- Secrets Manager secret for registry credentials (optional, only with `registry_credentials`)
 - Security group allowing outbound traffic (created in the existing VPC when reusing one)
 - VPC with public/private subnets, Internet Gateway, and route tables, plus a single NAT gateway with Elastic IP unless `network_mode = "public"` (optional, skipped entirely when `reuse_vpc_id` is set)
 - SSM parameter for agent image tag (optional, if not providing existing parameter)
